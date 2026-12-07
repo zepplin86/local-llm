@@ -1,0 +1,52 @@
+# 역할별 모델 교환대
+# 워크플로(n8n)와 채팅 화면(Open WebUI)은 model_name(역할 이름)만 부릅니다.
+# 모델을 바꾸려면 아래 "model:" 줄만 고치고 LiteLLM을 재시작하세요.
+#   -> scripts\swap-model.ps1 -Role brain -Model gpt-oss:20b  (자동 처리)
+#
+# 이 PC: RTX 4060 Ti 8GB 기준 구성
+
+model_list:
+  # reasoning_effort: none -> Qwen3 의 사고(thinking) 모드를 꺼서 응답 속도를 높임 (8초 -> 1초)
+
+  # 두뇌: 판단, 한국어 답변, 도구 호출 (빠른 모드)
+  - model_name: brain
+    litellm_params:
+      model: ollama_chat/qwen3:8b
+      api_base: http://ollama:11434
+      reasoning_effort: none
+
+  # 두뇌(깊게 생각): 복잡한 분석·추론이 필요할 때만 사용. 느림
+  - model_name: brain-think
+    litellm_params:
+      model: ollama_chat/qwen3:8b
+      api_base: http://ollama:11434
+
+  # 라우터: 요청 종류 분류 (작고 빠른 모델)
+  - model_name: router
+    litellm_params:
+      model: ollama_chat/qwen3:1.7b
+      api_base: http://ollama:11434
+      reasoning_effort: none
+
+  # 요약: 긴 대화 기록 요약 (작은 모델로 충분)
+  - model_name: summarizer
+    litellm_params:
+      model: ollama_chat/qwen3:1.7b
+      api_base: http://ollama:11434
+      reasoning_effort: none
+
+  # 임베딩: 문서 검색용. 바꾸면 기존 문서를 전부 다시 임베딩해야 함
+  - model_name: embedder
+    litellm_params:
+      model: ollama/bge-m3
+      api_base: http://ollama:11434
+    model_info:
+      mode: embedding
+
+litellm_settings:
+  drop_params: true
+  request_timeout: 600
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL

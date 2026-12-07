@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로컬 AI 데이터 흐름</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500&family=Inter:wght@400;500&family=Noto+Sans+KR:wght@300;400;500;700&display=swap">
+<style>
+/* VOICE work: a technical explainer for colleagues, calm and exact
+   IDEA a night-shift operations board: requests move left to right, storage hangs beneath each service
+   PICTURE the pipeline browser -> Open WebUI -> LiteLLM -> Ollama with every store drawn under the service that writes it, rose where raw text lands
+   COLOUR white ground in both themes (asked for), plum-black ink, deep rose for "raw text stored", lilac for services, grey for "no raw text"
+   TYPE Inter Tight 300 for titles, Inter + Noto Sans KR for text
+   LAYOUT laptop: title and finding across the top, pipeline full width beneath; phone: title, pipeline stacked service by service */
+:root{color-scheme:light;--bg:#ffffff;--panel:#f7f4f9;--line:#e3dce8;--ink:#1a0f1f;--soft:#4f4458;--rose:#c8285a;--dusk:#ddd3ea;--mute:#a69bb0;--code:#f1ecf5}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Inter Tight","Noto Sans KR",sans-serif;font-weight:300;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,50px)}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+h3{font-size:17px;font-weight:500;margin:0 0 4px}
+p{margin:0 0 12px;max-width:70ch;color:var(--soft)}
+.lead{font-size:18px;color:var(--ink);max-width:62ch;margin-top:16px}
+.nav{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-top:22px}
+.nav a{color:var(--soft);text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:2px}
+.nav a:hover{color:var(--ink);border-color:var(--rose)}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere;color:var(--ink)}
+.pipe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;margin-top:34px;position:relative}
+.col{display:flex;flex-direction:column;gap:10px;position:relative}
+.svc{background:var(--dusk);color:#1a0f1f;border:1px solid #c9bcda;border-radius:10px;padding:14px 16px;position:relative}
+.svc b{display:block;font-size:17px;font-weight:500}
+.svc span{font-size:13px}
+.col:not(:last-child) .svc::after{content:"";position:absolute;right:-26px;top:50%;width:22px;height:2px;background:var(--soft)}
+.col:not(:last-child) .svc::before{content:"";position:absolute;right:-27px;top:calc(50% - 5px);border:6px solid transparent;border-left-color:var(--soft);border-right:0}
+.drop{width:2px;height:18px;margin-left:24px;background:repeating-linear-gradient(var(--soft) 0 4px,transparent 4px 8px)}
+.store{border:1px solid var(--line);border-left:4px solid var(--mute);background:var(--panel);border-radius:0;padding:10px 12px}
+.store.raw{border-left-color:var(--rose)}
+.store b{display:block;font-size:15px;font-weight:500}
+.store span{font-size:13px;color:var(--soft)}
+.vol{border:1px dashed var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.vol>small{font-size:13px;color:var(--soft)}
+.token{position:absolute;top:22px;left:0;width:10px;height:10px;border-radius:50%;background:var(--rose);box-shadow:0 0 0 4px rgba(200,40,90,.18)}
+@media(prefers-reduced-motion:no-preference){.token{animation:run 5s ease-in-out infinite}}
+@keyframes run{0%{transform:translateX(0);opacity:0}8%{opacity:1}85%{opacity:1}100%{transform:translateX(var(--runw,600px));opacity:0}}
+.legend{display:flex;gap:20px;flex-wrap:wrap;font-size:13px;color:var(--soft);margin-top:18px}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;border-radius:2px}
+.side{margin-top:26px;border:1px dashed var(--line);border-radius:10px;padding:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+.side>small{grid-column:1/-1;font-size:13px;color:var(--soft)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:30px}
+.figs div{background:var(--bg);padding:14px 16px}
+.figs b{display:block;font-family:"Inter Tight",sans-serif;font-weight:300;font-size:clamp(28px,4vw,40px);line-height:1.1;white-space:nowrap}
+.figs span{font-size:13px;color:var(--soft)}
+.alt{background:var(--panel)}
+.tl{list-style:none;margin:18px 0 0;padding:0}
+.tl li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:24px;padding:18px 0;border-top:1px solid var(--line)}
+.tl .when{font-family:"Inter Tight","Noto Sans KR",sans-serif;font-size:20px;font-weight:300;color:var(--rose);line-height:1.3}
+.tl .when small{display:block;font-size:13px;color:var(--soft);font-family:Inter,"Noto Sans KR",sans-serif}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--bg);white-space:nowrap}
+.chip::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);margin-right:6px}
+.chip.raw::before{background:var(--rose)}
+.steps{counter-reset:s;list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:20px;background:var(--bg);border:1px solid var(--line);padding:14px 16px}
+.steps li.hit{border-color:var(--rose)}
+.where{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
+.where span{font-size:12px;padding:2px 7px;border-radius:4px;background:var(--code);color:#7d7287}
+.where span.on{background:var(--dusk);color:#160b1a}
+.kv{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:4px 10px;font-size:14px;color:var(--soft)}
+.kv dt{color:#7d7287}
+.kv dd{margin:0}
+.kv dd.raw{color:var(--rose)}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+button{font:inherit;font-size:14px;color:var(--ink);background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer}
+button:hover{border-color:var(--soft)}
+button:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+button[aria-pressed=true]{background:var(--rose);color:#ffffff;border-color:var(--rose)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:14px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--soft);font-size:13px}
+td.raw{color:var(--rose);white-space:nowrap}
+td.no{color:var(--soft);white-space:nowrap}
+.cmd{display:grid;gap:10px;margin-top:14px}
+.cmd div{display:flex;align-items:center;gap:10px;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:6px 6px 6px 14px}
+.cmd pre{margin:0;flex:1;overflow-x:auto;font:13px/1.5 ui-monospace,Consolas,monospace}
+.cmd p{font-size:14px;margin:4px 0 0}
+.note{font-size:13px;color:var(--soft);margin-top:14px}
+ul.plain{margin:10px 0 0;padding-left:18px;color:var(--soft);max-width:75ch}
+ul.plain li{margin-bottom:6px}
+@media(max-width:900px){.pipe{grid-template-columns:repeat(2,minmax(0,1fr))}.col:nth-child(2) .svc::after,.col:nth-child(2) .svc::before{display:none}.token{display:none}}
+@media(max-width:600px){
+.pipe{grid-template-columns:minmax(0,1fr);gap:22px}
+.col .svc::after,.col .svc::before{display:none}
+.col:not(:last-child)::after{content:"↓";position:absolute;left:20px;bottom:-22px;color:var(--soft);font-size:16px;line-height:1}
+.side{grid-template-columns:minmax(0,1fr)}
+.tl li{grid-template-columns:minmax(0,1fr);gap:6px}
+.steps li{grid-template-columns:minmax(0,1fr);gap:10px}
+table{font-size:13px}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:#7d7287;white-space:normal}.stack td:empty{display:none}
+}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band">
+<div class="wrap">
+<h1>대화 원문은 Open WebUI 한 곳에만 쌓입니다</h1>
+<p class="lead">사내 로컬 AI 비서(Open WebUI → LiteLLM → Ollama)에서 질문 하나가 지나가는 길과, 설치하는 순간부터 데이터가 어디에 쌓이는지를 정리했습니다. LiteLLM은 사용량만, Ollama는 모델 파일만 남기고, 질문과 답변 원문은 Open WebUI 볼륨에만 저장됩니다.</p>
+<nav class="nav" aria-label="목차">
+<a href="#timeline">시작하면서 쌓이는 데이터</a>
+<a href="#steps">질문 한 번의 흐름</a>
+<a href="#map">저장소 지도</a>
+<a href="#config">설정 파일</a>
+<a href="#check">직접 확인하기</a>
+<a href="#next">추후 고려사항</a>
+</nav>
+
+<div class="pipe" id="pipe" role="img" aria-label="브라우저에서 Open WebUI, LiteLLM, Ollama 순서로 요청이 흐르고, 각 서비스 아래에 그 서비스가 쓰는 저장소가 있다. 원문이 저장되는 곳은 Open WebUI 아래의 세 곳뿐이다.">
+<div class="token" id="token" aria-hidden="true"></div>
+<div class="col">
+<div class="svc"><b>브라우저</b><span>localhost:3000</span></div>
+<div class="drop"></div>
+<div class="store"><b>로그인 토큰</b><span>브라우저 저장소, 원문 없음</span></div>
+</div>
+<div class="col">
+<div class="svc"><b>Open WebUI</b><span>채팅 화면 + 백엔드</span></div>
+<div class="drop"></div>
+<div class="vol"><small>볼륨 openwebui_data</small>
+<div class="store raw"><b>webui.db</b><span>계정, 대화 원문, 파일 정보</span></div>
+<div class="store raw"><b>uploads/</b><span>올린 파일 원본</span></div>
+<div class="store raw"><b>vector_db/ (Chroma)</b><span>문서 조각 원문 + 벡터</span></div>
+</div>
+</div>
+<div class="col">
+<div class="svc"><b>LiteLLM</b><span>역할 이름 → 실제 모델</span></div>
+<div class="drop"></div>
+<div class="store"><b>PostgreSQL · litellm</b><span>역할, 모델, 토큰 수, 시간</span></div>
+</div>
+<div class="col">
+<div class="svc"><b>Ollama</b><span>RTX 4060 Ti에서 추론</span></div>
+<div class="drop"></div>
+<div class="store"><b>ollama_data</b><span>모델 파일 7.8GB</span></div>
+<div class="store"><b>GPU 메모리</b><span>대화는 추론 중에만, 사라짐</span></div>
+</div>
+</div>
+
+<div class="side">
+<small>별도 흐름: n8n 워크플로를 실행할 때만 쓰이고, Open WebUI 대화와는 연결되지 않습니다</small>
+<div class="svc" style="background:var(--dusk)"><b>n8n</b><span>워크플로 · AI Agent</span></div>
+<div class="store raw"><b>PostgreSQL · n8n</b><span>워크플로, 실행 기록의 입력·출력</span></div>
+<div class="store"><b>Qdrant</b><span>n8n이 넣은 문서 벡터, 현재 비어 있음</span></div>
+</div>
+
+<div class="legend">
+<span><i style="background:var(--dusk)"></i>서비스</span>
+<span><i style="background:var(--rose)"></i>원문이 저장되는 곳</span>
+<span><i style="background:var(--mute)"></i>원문이 남지 않는 곳</span>
+</div>
+
+<div class="figs">
+<div><b>0 / 16</b><span>LiteLLM 로그 중 원문이 저장된 건 (실측)</span></div>
+<div><b>3곳</b><span>원문이 쌓이는 곳, 모두 openwebui_data 볼륨</span></div>
+<div><b>5개</b><span>Docker 볼륨 (데이터가 남는 단위)</span></div>
+<div><b>1.2초</b><span>brain 응답, 사고 모드 끈 뒤</span></div>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="timeline">
+<div class="wrap">
+<h2>설치부터 질문까지, 단계마다 무엇이 쌓이나</h2>
+<p>모든 Docker 데이터는 이 PC의 <code>%LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx</code> 가상 디스크 안에 있습니다(현재 43GB). 프로젝트 폴더에는 설정 파일과 <code>.env</code>만 있습니다.</p>
+<ol class="tl" id="tl"></ol>
+</div>
+</section>
+
+<section class="band" id="steps">
+<div class="wrap">
+<h2>질문 한 번이 지나가는 10단계</h2>
+<p>각 단계에서 어느 서비스가 일하는지, 어느 코드와 설정을 따르는지, 무엇이 저장되는지입니다. 코드 경로는 컨테이너 안 <code>/app/backend/open_webui/</code> 기준이며 이미지 버전이 바뀌면 위치가 달라질 수 있습니다.</p>
+<div class="ctl"><button id="onlyRaw" aria-pressed="false">원문이 저장되는 단계만 보기</button></div>
+<ol class="steps" id="stepList"></ol>
+<p class="note">질문 한 번에 LLM 호출이 여러 번 나갑니다. 제목·태그·후속 질문 생성이 느리면 Open WebUI 관리자 설정에서 작업 모델을 <code>router</code>로 바꾸거나 기능을 끄세요.</p>
+</div>
+</section>
+
+<section class="band alt" id="map">
+<div class="wrap">
+<h2>저장소 지도</h2>
+<p>백업과 삭제는 "원문 있음" 행이 핵심입니다. 그중에서도 대화는 <code>webui.db</code>의 <code>chat</code> 테이블 한 곳에 JSON으로 들어 있습니다.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>저장소</th><th>위치</th><th>쌓이는 내용</th><th>원문</th><th>쓰는 서비스</th></tr></thead>
+<tbody id="mapBody"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="config">
+<div class="wrap">
+<h2>우리 설정 파일이 흐름을 정하는 지점</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>파일</th><th>정하는 것</th><th>바꾸면</th></tr></thead>
+<tbody>
+<tr><td><code>docker-compose.yml</code></td><td>포트(3000, 5678만 사내망 공개), 서비스 간 주소, Open WebUI → LiteLLM 연결, 임베딩 엔진, GPU 할당, 볼륨</td><td><code>docker compose up -d</code> 로 반영</td></tr>
+<tr><td><code>.env</code></td><td>DB 비밀번호, LiteLLM 키, 로그인 서명 키, n8n 암호화 키, Qdrant 키</td><td><code>N8N_ENCRYPTION_KEY</code> 를 바꾸거나 잃으면 n8n 인증정보 복구 불가</td></tr>
+<tr><td><code>litellm/config.yaml</code></td><td>역할 이름과 실제 모델 짝, 사고 모드 끄기(<code>reasoning_effort: none</code>)</td><td><code>scripts\swap-model.ps1</code> 로 교체, 실패하면 자동 원복</td></tr>
+<tr><td><code>postgres/init/01-create-databases.sh</code></td><td>처음 설치할 때 n8n, litellm DB 생성</td><td>설치 후에는 영향 없음</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="check">
+<div class="wrap">
+<h2>쌓이는 것을 직접 확인하기</h2>
+<p>프로젝트 폴더(<code>C:\code\test\local-llm</code>)에서 실행합니다. Open WebUI에서 질문을 한 번 하고 첫 명령을 다시 실행하면 대화 건수와 LiteLLM 호출 수가 늘어납니다.</p>
+<div class="cmd" id="cmds"></div>
+</div>
+</section>
+
+<section class="band" id="next">
+<div class="wrap">
+<h2>데이터 관점에서 다음에 정할 것</h2>
+<ul class="plain">
+<li><b style="color:var(--ink);font-weight:500">대화 보관 기간.</b> 원문이 <code>webui.db</code>에 기한 없이 쌓입니다. 보관 기간과 삭제 주기를 사내 정책으로 정해야 합니다.</li>
+<li><b style="color:var(--ink);font-weight:500">문서 저장소 통합.</b> Open WebUI는 Chroma, n8n은 Qdrant를 씁니다. 하나로 관리하려면 Open WebUI에 <code>VECTOR_DB=qdrant</code>, <code>QDRANT_URI</code>, <code>QDRANT_API_KEY</code>를 넣습니다. 이미 올린 문서는 다시 올려야 합니다.</li>
+<li><b style="color:var(--ink);font-weight:500">백업 대상.</b> 최소 <code>local-llm_openwebui_data</code>, <code>local-llm_postgres_data</code> 볼륨과 <code>.env</code>입니다.</li>
+<li><b style="color:var(--ink);font-weight:500">감사 기록.</b> 누가 무엇을 물었는지 추적해야 한다면 LiteLLM 프롬프트 저장을 켜거나 Open WebUI 관리자 화면을 씁니다. 개인정보 정책과 함께 결정할 일입니다.</li>
+<li><b style="color:var(--ink);font-weight:500">n8n 실행 기록.</b> n8n은 실행마다 입력·출력을 <code>execution_data</code>에 남깁니다. 워크플로를 운영하기 전에 보관 기간(<code>EXECUTIONS_DATA_PRUNE</code>)을 설정합니다.</li>
+</ul>
+<p class="note">기준일 2026-12-07. 이 PC에서 실행 중인 컨테이너의 코드와 DB를 직접 조회해 작성했습니다. 같은 내용의 텍스트 버전은 프로젝트의 docs/FLOW.md 입니다.</p>
+</div>
+</section>
+
+<script>
+{
+const C=['브라우저','Open WebUI','LiteLLM','Ollama'];
+const tl=[
+['설치할 때','setup.ps1 한 번','.env 비밀값이 무작위로 만들어지고, 이미지 6개(약 21GB)와 모델 3개(qwen3:8b 5.2GB, qwen3:1.7b 1.4GB, bge-m3 1.2GB)를 내려받습니다. 볼륨 5개가 생기고, PostgreSQL 초기화 스크립트가 n8n과 litellm DB를 만듭니다.',[['.env (프로젝트 폴더)',0],['Docker 이미지',0],['ollama_data: 모델 파일',0],['postgres_data: 빈 DB 2개',0]]],
+['켤 때마다','Docker Desktop 시작','컨테이너가 자동으로 올라오고, LiteLLM과 n8n이 자기 DB 테이블을 확인·생성합니다. Open WebUI는 webui.db, vector_db/, 그리고 토크나이저 등 내려받은 파일을 담는 cache/(현재 265MB)를 준비합니다. 사용자 데이터는 아직 없습니다.',[['litellm DB 테이블',0],['n8n DB 테이블',0],['webui.db (빈 상태)',0],['cache/',0]]],
+['처음 가입할 때','localhost:3000','첫 가입자가 관리자가 됩니다. 이름과 이메일은 user 테이블에, 비밀번호는 해시로 바뀌어 auth 테이블에 들어갑니다. 브라우저에는 로그인 토큰만 남습니다.',[['webui.db: user',1],['webui.db: auth (해시)',0],['브라우저: 로그인 토큰',0]]],
+['질문할 때','매번','질문과 답변 원문이 webui.db의 chat 테이블에 JSON으로 쌓입니다. LiteLLM은 역할, 모델, 토큰 수, 시간만 LiteLLM_SpendLogs에 남기고, Ollama는 아무것도 저장하지 않습니다. 제목·태그 생성 호출도 같은 방식으로 기록됩니다.',[['webui.db: chat',1],['LiteLLM_SpendLogs',0],['GPU 메모리 (일시)',0]]],
+['파일을 올릴 때','채팅 첨부 또는 지식','원본은 uploads/에, 파일 정보는 file 테이블에 저장됩니다. 텍스트를 조각으로 잘라 bge-m3로 벡터를 만들고, 조각 원문과 벡터를 함께 Chroma에 넣습니다. 이후 질문 때 이 조각이 프롬프트에 끼워집니다.',[['uploads/ 원본',1],['webui.db: file, knowledge',0],['vector_db/ 조각 원문',1],['LiteLLM_SpendLogs (임베딩)',0]]],
+['메모리를 쓸 때','설정 → 개인화','"나는 기술지원팀이다" 같은 메모리가 memory 테이블과 Chroma에 저장되고, 매 질문에 끼워 넣어집니다.',[['webui.db: memory',1],['vector_db/',1]]],
+['n8n을 실행할 때','별도 흐름','워크플로 정의, 실행할 때의 입력·출력, 암호화된 인증정보가 n8n DB에 쌓입니다. RAG 워크플로를 만들면 문서 벡터가 Qdrant에 들어갑니다.',[['n8n DB: execution_data',1],['n8n DB: credentials (암호화)',0],['Qdrant',1]]]
+];
+document.getElementById('tl').innerHTML=tl.map(([w,s,d,ch])=>`<li><div class="when">${w}<small>${s}</small></div><div><p>${d}</p><div class="chips">${ch.map(([t,r])=>`<span class="chip${r?' raw':''}">${t}</span>`).join('')}</div></div></li>`).join('');
+
+const S=[
+['질문 전송','브라우저가 선택한 역할(brain)과 대화 기록을 Open WebUI 백엔드로 보냅니다.',[0,1],'<code>main.py</code> → <code>chat_completion()</code>','docker-compose.yml: 포트 3000:8080','없음',0],
+['질문 저장','답을 받기 전에 질문부터 대화 기록에 저장합니다.',[1],'<code>models/chats.py</code> → <code>upsert_message_to_chat_by_id_and_message_id()</code>','없음','webui.db chat (질문 원문)',1],
+['프롬프트 조립','시스템 프롬프트, 메모리, 첨부 파일에서 찾은 문서 조각을 질문 앞에 붙입니다.',[1],'<code>utils/middleware.py</code> → <code>process_chat_payload()</code>','Open WebUI 관리자 설정','없음',0],
+['LiteLLM 호출','OpenAI 형식으로 LiteLLM에 보냅니다. 모델 이름은 아직 역할 이름입니다.',[1,2],'<code>utils/chat.py</code> → <code>routers/openai.py</code> → <code>generate_chat_completion()</code>','docker-compose.yml: OPENAI_API_BASE_URL · .env: LITELLM_MASTER_KEY','없음',0],
+['역할 → 모델 변환','brain을 qwen3:8b로 바꾸고 사고 모드를 끄는 옵션을 붙입니다.',[2],'LiteLLM <code>proxy/proxy_server.py</code> → <code>chat_completion()</code>','litellm/config.yaml: brain, reasoning_effort: none','없음',0],
+['GPU 추론','Ollama가 모델을 GPU에 올리고(없으면 5~10초) 답변을 생성합니다.',[2,3],'LiteLLM <code>llms/ollama/chat/</code> → Ollama <code>/api/chat</code>','docker-compose.yml: OLLAMA_* 환경변수, GPU 할당','없음 (GPU 메모리에만 잠시)',0],
+['답변 스트리밍','토큰이 Ollama → LiteLLM → Open WebUI → 브라우저로 한 글자씩 흐릅니다.',[3,2,1,0],'<code>utils/middleware.py</code> → <code>process_chat_response()</code>','없음','없음',0],
+['사용량 기록','역할, 실제 모델, 토큰 수, 소요 시간을 남깁니다. 원문은 남기지 않습니다.',[2],'LiteLLM 사용량 로깅','docker-compose.yml: litellm DATABASE_URL','PostgreSQL LiteLLM_SpendLogs (원문 없음)',0],
+['답변 저장','완성된 답변을 같은 대화 기록에 추가합니다.',[1],'<code>models/chats.py</code> → <code>upsert_message_to_chat_by_id_and_message_id()</code>','없음','webui.db chat (답변 원문)',1],
+['제목·태그 생성','백그라운드에서 제목, 태그, 후속 질문을 만들려고 LLM을 더 호출합니다.',[1,2,3],'<code>routers/tasks.py</code> → <code>generate_title()</code>, <code>generate_chat_tags()</code>','Open WebUI 관리자 설정: 작업 모델','webui.db chat 제목·태그',1]
+];
+const list=document.getElementById('stepList');
+const draw=only=>{list.innerHTML=S.filter(s=>!only||s[6]).map(([t,d,a,c,f,sv,r])=>`<li class="${r?'hit':''}"><div><h3>${t}</h3><p style="margin:0;font-size:14px">${d}</p><div class="where">${C.map((n,k)=>`<span class="${a.includes(k)?'on':''}">${n}</span>`).join('')}</div></div><dl class="kv"><dt>참고 코드</dt><dd>${c}</dd><dt>설정</dt><dd>${f}</dd><dt>저장</dt><dd class="${r?'raw':''}">${sv}</dd></dl></li>`).join('')};
+draw(false);
+const ob=document.getElementById('onlyRaw');
+ob.addEventListener('click',()=>{const on=ob.getAttribute('aria-pressed')!=='true';ob.setAttribute('aria-pressed',on);ob.textContent=on?'전체 단계 보기':'원문이 저장되는 단계만 보기';draw(on)});
+
+const M=[
+['webui.db','openwebui_data → /app/backend/data/','계정(user, auth), 대화 전체(chat), 파일 정보(file), 지식(knowledge), 메모리(memory), 피드백',1,'Open WebUI'],
+['uploads/','openwebui_data → /app/backend/data/uploads/','올린 파일 그대로',1,'Open WebUI'],
+['vector_db/ (Chroma)','openwebui_data → /app/backend/data/vector_db/','문서·메모리 조각 원문과 벡터',1,'Open WebUI'],
+['cache/','openwebui_data → /app/backend/data/cache/','토크나이저 등 내려받은 파일 (265MB)',0,'Open WebUI'],
+['litellm DB','postgres_data → DB litellm → LiteLLM_SpendLogs','역할, 실제 모델, 토큰 수, 시간, 요청 ID',0,'LiteLLM'],
+['ollama_data','ollama_data → /root/.ollama','모델 파일 (qwen3:8b, qwen3:1.7b, bge-m3)',0,'Ollama'],
+['n8n DB','postgres_data → DB n8n','워크플로, 실행 기록의 입력·출력(execution_data), 암호화된 인증정보',1,'n8n'],
+['Qdrant','qdrant_data','n8n이 넣은 문서 벡터와 조각 (현재 비어 있음)',1,'n8n'],
+['.env','프로젝트 폴더','DB 비밀번호, API 키, 암호화 키',0,'모든 서비스']
+];
+document.getElementById('mapBody').innerHTML=M.map(([n,w,c,r,s])=>`<tr><td><b style="font-weight:500">${n}</b></td><td><code>${w}</code></td><td>${c}</td><td class="${r?'raw':'no'}">${r?'있음':'없음'}</td><td>${s}</td></tr>`).join('');
+
+const K=[
+['저장소별로 쌓인 건수 보기','powershell -ExecutionPolicy Bypass -File scripts\\show-data.ps1'],
+['부품별 연결 점검','powershell -ExecutionPolicy Bypass -File scripts\\verify.ps1'],
+['요청이 들어오는 것 실시간으로 보기 (Ctrl+C 종료)','docker compose logs -f litellm'],
+['지금 GPU에 올라간 모델','docker exec ollama ollama ps']
+];
+const box=document.getElementById('cmds');
+box.innerHTML=K.map(([t],i)=>`<section><div><pre id="k${i}"></pre><button data-i="${i}" aria-label="${t} 명령 복사">복사</button></div><p>${t}</p></section>`).join('');
+K.forEach(([,c],i)=>{document.getElementById('k'+i).textContent=c});
+box.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{await navigator.clipboard.writeText(K[b.dataset.i][1]);b.textContent='복사됨'}catch(_){b.textContent='직접 선택하세요'}setTimeout(()=>{b.textContent='복사'},1600)});
+
+const pipe=document.getElementById('pipe');
+const setRun=()=>{pipe.style.setProperty('--runw',(pipe.clientWidth-10)+'px')};
+const ro=new ResizeObserver(setRun);ro.observe(pipe);setRun();
+}
+</script>
+</body>
+</html>
